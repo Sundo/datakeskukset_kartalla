@@ -2,10 +2,9 @@
 
 Kartta Suomen datakeskuksista ja datakeskushankkeista: <https://sundo.github.io/datakeskukset_kartalla/>
 
-Kartta kokoaa julkisista lähteistä datakeskukset ja datakeskushankkeet tarkistettavaksi. Tiedot
-voivat olla vanhentuneita tai puutteellisia, ja jokainen kohde nimeää lähteensä. Ongelma on
-tarkistettava asia, ei ratkaisu. Kohde, josta ei ole kirjattu ongelmaa, ei tarkoita, ettei
-ongelmia ole.
+Projekti kokoaa kartalle julkisista lähteistä tietoa datakeskuksista ja niihin liittyvistä
+hankkeista. Tiedot voivat olla vanhentuneita tai puutteellisia, käytetyt lähteet listattu
+kohteiden tiedoissa.
 
 Tämä hakemisto on sivun julkaistu kopio (`index.html`, `data.json` ja taustakartan ruudut). Se
 kirjoitetaan uudelleen jokaisella päivityksellä, joten muutokset tehdään lähdeluetteloihin eikä
