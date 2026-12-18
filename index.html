@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datakeskukset Suomessa</title>
+<meta name="claude:search" content="Kartta Suomen datakeskuksista ja datakeskushankkeista: toiminnassa olevat, rakenteilla olevat, suunnitellut ja perutut, kohteet, joista on kerrottu ongelmia, sekä kohteiden sähköliitynnät lupineen ja Fingridin kantaverkko taustana. Kohdetta napsauttamalla näkee tilan, toimijan, tehon, kerrotut asiat ja lähdelinkit; luetteloa voi hakea nimellä, toimijalla tai kunnalla. Värilliset pisteet, renkaat ja viivat taustakartalla, sivupaneeli ja tietokortti. Datakeskuskartta, data center map of Finland.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<style>:root {
+  --surface: #ffffff;
+  --surface-2: #f5f5f3;
+  --line: #dcdcd8;
+  --text: #191919;
+  --text-2: #5f5f5f;
+  --accent: #1757ac;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--surface);
+}
+#app { display: flex; height: 100%; }
+#panel {
+  width: 350px; flex: none; overflow-y: auto; padding: 14px 14px 24px;
+  border-right: 1px solid var(--line); background: var(--surface);
+}
+main { position: relative; flex: 1; min-width: 0; }
+#map { position: absolute; inset: 0; background: #e9e9e4; cursor: crosshair; }
+h1 { font-size: 18px; margin: 0 0 2px; }
+h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+h3 { font-size: 13px; margin: 12px 0 4px; }
+#subtitle { margin: 0; color: var(--text-2); font-size: 12.5px; }
+.notice {
+  margin: 10px 0 12px; padding: 8px 10px; font-size: 12.5px;
+  background: var(--surface-2); border-left: 3px solid var(--text-2);
+}
+section, .group { margin: 0 0 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+#basemaps { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#basemaps label { white-space: nowrap; }
+.slider { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text-2); }
+.slider input { flex: 1; }
+.group > p { margin: -2px 0 8px; font-size: 12px; color: var(--text-2); }
+.layer { margin: 0 0 6px; }
+.layer-head { display: flex; align-items: flex-start; gap: 6px; }
+.layer-head input { margin: 3px 0 0; }
+.layer-head label { flex: 1; cursor: pointer; }
+.layer.empty label { color: var(--text-2); cursor: default; }
+.count { color: var(--text-2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge {
+  display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--line);
+  border-radius: 8px; font-size: 11px; color: var(--text-2); white-space: nowrap;
+}
+.swatch {
+  display: inline-block; width: 16px; height: 12px; flex: none; margin-top: 3px;
+  border: 2px solid; border-radius: 2px;
+}
+.swatch.point { width: 12px; border-radius: 50%; }
+.legend { list-style: none; margin: 4px 0 2px 22px; padding: 0; }
+.legend li { display: flex; align-items: flex-start; gap: 6px; padding: 1px 0; cursor: pointer; font-size: 12.5px; }
+.legend li span.name { flex: 1; }
+.legend li.off span.name { text-decoration: line-through; color: var(--text-2); }
+.legend li.off .swatch { opacity: .25; }
+.layer-note { margin: 2px 0 6px 22px; font-size: 11.5px; color: var(--text-2); }
+#about summary { cursor: pointer; padding: 10px 0 4px; border-top: 1px solid var(--line); font-weight: 600; }
+#about ul { margin: 0; padding-left: 18px; font-size: 12.5px; }
+#about li { margin-bottom: 4px; }
+#version { font-size: 11.5px; color: var(--text-2); }
+
+#info {
+  position: absolute; top: 10px; right: 10px; bottom: 30px; width: 360px; max-width: calc(100% - 20px);
+  display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, .25); z-index: 1000;
+}
+#info[hidden] { display: none; }
+#info > header { display: flex; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#info h2 { flex: 1; margin: 0; }
+#info-close { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--text-2); }
+#info-body { overflow-y: auto; padding: 4px 10px 10px; }
+.card { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.card:last-child { border-bottom: 0; }
+.card-layer { display: flex; gap: 6px; font-size: 12px; color: var(--text-2); }
+.card-title { margin: 2px 0 4px; font-weight: 600; }
+.card table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.card th { width: 42%; padding: 1px 8px 1px 0; text-align: left; vertical-align: top; font-weight: 400; color: var(--text-2); }
+.card td { padding: 1px 0; vertical-align: top; overflow-wrap: anywhere; }
+.rule { margin-top: 6px; padding: 6px 8px; background: var(--surface-2); font-size: 12.5px; }
+.rule p { margin: 0 0 4px; }
+.street-view { margin: 10px 0 0; font-size: 12.5px; color: var(--text-2); }
+.rule .cite { color: var(--text-2); font-size: 12px; }
+.empty-hit { padding: 10px 0; color: var(--text-2); }
+a { color: var(--accent); }
+#hint {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); margin: 0; padding: 4px 10px;
+  background: rgba(255, 255, 255, .9); border-radius: 12px; font-size: 12.5px; z-index: 900; pointer-events: none;
+}
+.leaflet-container { font: inherit; }
+
+@media (max-width: 800px) {
+  #app { flex-direction: column; }
+  #panel { width: auto; max-height: 45%; border-right: 0; border-bottom: 1px solid var(--line); }
+  #info { top: auto; height: 55%; left: 10px; width: auto; }
+}
+
+/* Additions to map.css for the data-centre map. */
+.mark {
+  display: inline-block; width: 12px; height: 12px; flex: none; margin-top: 3px;
+  border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #8a8a8a;
+}
+.mark.ring { width: 15px; height: 15px; margin-top: 2px; background: transparent; border-width: 3px; box-shadow: none; }
+.mark.approx { border: 1.5px dashed #111; box-shadow: none; }
+.mark.faint { opacity: .5; }
+#marks-list { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+#marks-list li { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 3px; }
+#search {
+  width: 100%; margin: 0 0 6px; padding: 5px 8px; font: inherit;
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.filter { display: flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.list-count { margin: 4px 0; font-size: 12px; color: var(--text-2); }
+#list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+#list li {
+  display: flex; align-items: flex-start; gap: 6px; padding: 4px 2px; cursor: pointer;
+  font-size: 12.5px; border-bottom: 1px solid var(--surface-2);
+}
+#list li:hover, #list li:focus { background: var(--surface-2); outline: none; }
+#list li .name { flex: 1; }
+#list li .where { color: var(--text-2); font-size: 12px; text-align: right; }
+#list li.has-issue .mark { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #dc3c3d; }
+.status-line { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--text-2); }
+.card .summary { margin: 2px 0 6px; }
+.card h3 { margin: 10px 0 4px; font-size: 12.5px; }
+.issue { margin: 6px 0; padding: 6px 8px; border-left: 3px solid #dc3c3d; background: var(--surface-2); font-size: 12.5px; }
+.issue p { margin: 0 0 4px; }
+.issue-head { color: var(--text-2); font-size: 12px; }
+.issue-title { font-weight: 600; }
+.card ul.sources { margin: 0; padding-left: 18px; font-size: 12.5px; }
+.card ul.sources li { margin-bottom: 2px; }
+.card .out, .card .cite { margin: 8px 0 0; color: var(--text-2); font-size: 12px; }
+/* Power connections: a piece of line in legends and lists, and the lettered issue marks. */
+.mark.line {
+  width: 18px; height: 0; margin-top: 7px; border: 0; border-top: 4px solid #6a4ce2;
+  border-radius: 0; box-shadow: none; background: transparent;
+}
+.badge {
+  display: inline-block; flex: none; width: 18px; height: 18px; box-sizing: border-box;
+  border: 1.5px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px #111;
+  color: #fff; font: 700 11px/15px system-ui, sans-serif; text-align: center;
+}
+.badge.dark { color: #0b0b0b; }
+.badge-box { background: none; border: 0; }
+.card ul.linked { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.card ul.linked li { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 3px; }
+.card ul.linked button {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--link, #1757ac);
+  text-align: left; text-decoration: underline; cursor: pointer;
+}
+.stub-box { background: none; border: 0; display: flex; align-items: center; justify-content: center; }
+.stub { display: block; width: 24px; height: 0; border-top: 4px solid #6a4ce2; box-shadow: 0 0 0 1.5px #fff; }
+
+/* Background layers (the main grid): a point is a small square, never a dot. */
+.grid-point { display: inline-block; flex: none; box-sizing: border-box; border: 1.5px solid #1f1f1f; box-shadow: 0 0 0 1px #fff; }
+.grid-point-box { background: none; border: 0; }
+.grid-point-box .grid-point { display: block; }
+.legend .grid-point, .layer-head .grid-point, .status-line .grid-point { margin-top: 3px; }
+</style>
+<style>
+:root { color-scheme: light; }
+#loading { position: absolute; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  margin: 0; padding: 10px 14px; background: #fff; border: 1px solid #ccc; border-radius: 6px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2); font-size: 14px; max-width: calc(100% - 40px); }
+#search { font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header>
+      <h1 id="title">Datakeskukset Suomessa</h1>
+      <p id="subtitle"></p>
+    </header>
+    <p class="notice">
+      Kartta kokoaa julkisista lähteistä datakeskukset ja datakeskushankkeet tarkistettavaksi.
+      Tiedot voivat olla vanhentuneita tai puutteellisia, ja jokainen kohde nimeää lähteensä.
+      Ongelma on tarkistettava asia, ei ratkaisu.
+    </p>
+    <section id="base">
+      <h2>Taustakartta</h2>
+      <div id="basemaps"></div>
+    </section>
+    <div id="groups"></div>
+    <section id="marks">
+      <h2>Sijainnin tarkkuus</h2>
+      <ul id="marks-list"></ul>
+    </section>
+    <section id="list-box">
+      <h2>Kohteet</h2>
+      <input id="search" type="search" placeholder="Hae nimellä, toimijalla tai kunnalla" aria-label="Hae kohteita">
+      <label class="filter"><input id="only-issues" type="checkbox"> Vain kohteet, joista on kerrottu ongelmia</label>
+      <p id="list-count" class="list-count"></p>
+      <ul id="list"></ul>
+    </section>
+    <details id="about">
+      <summary>Mitä kartta ei kata, lähteet</summary>
+      <h3>Rajoitukset</h3>
+      <ul id="not-covered"></ul>
+      <h3>Lähteet</h3>
+      <ul id="sources"></ul>
+      <p id="version"></p>
+    </details>
+  </aside>
+  <main>
+    <div id="map"></div>
+    <section id="info" hidden>
+      <header>
+        <h2 id="info-title"></h2>
+        <button id="info-close" type="button" aria-label="Sulje">×</button>
+      </header>
+      <div id="info-body"></div>
+    </section>
+    <p id="hint">Napsauta kohdetta tai valitse se luettelosta.</p>
+    <p id="loading">Ladataan kohteita…</p>
+  </main>
+</div>
+<script>
+// The records sit beside the page in data.json: fetch them while the map library loads, showing
+// how much has arrived. The page script takes the promise (window.dcmapData).
+window.dcmapData = (async function () {
+  const loading = document.getElementById('loading');
+  const response = await fetch('data.json');
+  if (!response.ok) throw new Error('data.json: HTTP ' + response.status);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) break;
+    chunks.push(part.value);
+    received += part.value.length;
+    loading.textContent = 'Ladataan kohteita… ' + Math.round(received / 1024) + ' kt';
+  }
+  const data = JSON.parse(await new Blob(chunks).text());
+  loading.hidden = true;
+  return data;
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script>/* data-center-map: map of data centres in Finland. Reads the JSON in #dcmap-data (or, in a
+   hosted copy, the data its template fetched from beside the page); draws nothing from the
+   network except base-map tiles saved beside the page. All text from the data goes in through
+   textContent, never as HTML: the records quote third-party sources. */
+(function () {
+  'use strict';
+  function run(DATA) {
+    const G = DATA.geometries;
+    const meta = DATA.meta;
+    // A transparent pixel for close-up tiles that were not downloaded (away from the sites).
+    const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const RED = '#dc3c3d';
+    // Line of the issue ring by the standing of the most serious matter.
+    const RING = {
+      violation: { weight: 4, dash: null, border: 'solid' },
+      decided: { weight: 2.5, dash: null, border: 'solid' },
+      pending: { weight: 2.5, dash: '7 4', border: 'dashed' },
+      reported: { weight: 2, dash: '2 4', border: 'dotted' },
+    };
+    const ICON = { confirmed: '●', pending: '◐', reported: '○' };
+    // Power connections: the group of their layers, the layer of their issue marks, the width
+    // of a line by power class and the letter of a mark by topic (colour is never the only sign).
+    const STATUS_GROUP = 'datakeskukset';
+    const GRID_GROUP = 'sahkoliitynnat';
+    const GRID_ISSUES = 'grid_issues';
+    const PERMITS = 'permits';  // expropriation and survey permits: lettered marks like the issues'
+    const BADGES = {};          // the layers drawn as lettered marks beside a record's point
+    BADGES[GRID_ISSUES] = BADGES[PERMITS] = true;
+    const ASSESSMENTS = 'assessments';  // assessment (YVA) procedures and decisions, lettered marks too
+    BADGES[ASSESSMENTS] = true;
+    const AREAS = 'areas';  // areas drawn by hand: polygons under everything else
+    const LINE = {
+      grid_p500: { weight: 6, dash: null },
+      grid_p100: { weight: 4.5, dash: null },
+      grid_p0: { weight: 3, dash: null },
+      grid_unknown: { weight: 3, dash: '7 5' },
+    };
+    // Background layers (features without a record of their own: Fingrid's main grid). A
+    // class may be drawn thicker or dashed; otherwise the layer's own weight and dash hold.
+    const BACK_LOOK = {
+      fg_lines: { '400': { weight: 2.8 }, '220': { weight: 2.2 }, '110': { weight: 1.4 }, other: { weight: 2.2, dash: '7 4' } },
+      fg_planned: { '400': { weight: 2.8 }, '220': { weight: 2.4 }, '110': { weight: 2 }, unknown: { weight: 2 } },
+    };
+    const LETTER = { capacity: 'K', schedule: 'A', route: 'R', assessment: 'Y', other: 'M', expropriation: 'L', survey: 'T', procedure: 'V', decision: 'P' };
+    const BADGE = 18;  // side of an issue mark, px
+    const STUB = 24;   // a connection is never drawn shorter than this, px
+    const ZOOM_FOR = { site: 15, area: 12.5, municipality: 10 };
+
+    function el(tag, cls, text) {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    // The only way a link is made: https addresses only, in a new tab without opener or referrer.
+    function link(url, text) {
+      if (!/^https:\/\/[^\s]+$/.test(url)) return el('span', null, text);
+      const a = el('a', null, text);
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      return a;
+    }
+
+    // A Polygon or MultiPolygon of the data as the map library takes it: polygons of rings.
+    function polygons(geometry) {
+      const list = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+      return list.map(function (rings) {
+        return rings.map(function (ring) { return ring.map(function (c) { return L.latLng(c[1], c[0]); }); });
+      });
+    }
+    function inside(at, ring) {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const a = ring[i], b = ring[j];
+        if ((a.lat > at.lat) !== (b.lat > at.lat) && at.lng < (b.lng - a.lng) * (at.lat - a.lat) / (b.lat - a.lat) + a.lng) hit = !hit;
+      }
+      return hit;
+    }
+
+    // ---- sites: one per record, with the layers and classes it is drawn in -----------------
+    // A power connection is kept the same way; it has `line` (its two ends) and is drawn as one,
+    // or, when a source gives its route, as `path`: the route and a thin straight piece for
+    // each part the route leaves open.
+    const sites = Object.create(null);  // keys come from the data and from the address
+    DATA.layers.forEach(function (layer) {
+      layer.features.forEach(function (f) {
+        if (!f.x) return;
+        if (layer.id === AREAS) {
+          // An area belongs to a site that a layer above has already given its point.
+          const owner = sites[f.x.id];
+          if (!owner) return;
+          owner.area = polygons(G[f.g]);
+          owner.areaRows = f.p;
+          owner.memberships.push({ layer: layer.id, group: layer.group, cls: f.c });
+          return;
+        }
+        let site = sites[f.x.id];
+        if (!site) {
+          site = sites[f.x.id] = { id: f.x.id, name: f.t, rows: f.p, x: f.x, memberships: [], badges: [] };
+          if (f.x.kind === 'connection') {
+            const points = function (list) { return list.map(function (p) { return L.latLng(p[0], p[1]); }); };
+            site.line = points(f.x.line);
+            site.path = f.x.route
+              ? [{ points: points(f.x.route.known), gap: false }].concat(f.x.route.gaps.map(function (g) { return { points: points(g), gap: true }; }))
+              : [{ points: site.line, gap: false }];
+            site.at = f.x.at ? L.latLng(f.x.at[0], f.x.at[1])
+              : L.latLng((site.line[0].lat + site.line[1].lat) / 2, (site.line[0].lng + site.line[1].lng) / 2);
+          } else {
+            const c = G[f.g].coordinates;
+            site.at = L.latLng(c[1], c[0]);
+          }
+        }
+        site.memberships.push({ layer: layer.id, group: layer.group, cls: f.c });
+      });
+    });
+    const everything = Object.keys(sites).map(function (id) { return sites[id]; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'fi'); });
+    const ordered = everything.filter(function (site) { return !site.line; });
+    const connections = everything.filter(function (site) { return !!site.line; });
+
+    // ---- map ------------------------------------------------------------------------------
+    const finland = L.latLngBounds([59.7, 19.4], [70.1, 31.6]);
+    const MAX_ZOOM = meta.max_zoom || 18;
+    const map = L.map('map', {
+      preferCanvas: true, minZoom: 4, maxZoom: MAX_ZOOM, zoomSnap: 0.5,
+      maxBounds: finland.pad(0.5), maxBoundsViscosity: 0.8,
+    });
+    // Address of a view: #zoom/lat/lon/basemap[/site id or -[/visible layers, comma separated]].
+    // A hosted copy names only the site shown, #id: its host passes nothing else through.
+    const siteHash = meta.hash === 'site';
+    const start = siteHash ? [] : location.hash.replace(/^#/, '').split('/');
+    const hasView = start.length >= 3 && start.slice(0, 3).every(function (v) { return v !== '' && isFinite(Number(v)); });
+    if (hasView) map.setView([Number(start[1]), Number(start[2])], Number(start[0]));
+    else map.fitBounds(finland);
+    map.attributionControl.setPrefix(false);
+    L.control.scale({ imperial: false }).addTo(map);
+
+    const baseLayers = {};
+    meta.basemaps.forEach(function (b) {
+      baseLayers[b.id] = L.layerGroup(b.layers.map(function (t) {
+        return L.tileLayer(t.url, {
+          minZoom: t.overview ? 0 : t.minNative, maxZoom: MAX_ZOOM,
+          minNativeZoom: t.minNative, maxNativeZoom: t.maxNative,
+          errorTileUrl: BLANK, attribution: '© Maanmittauslaitos',
+        });
+      }));
+    });
+    let currentBase = 'none';
+    let inspected = null;
+    let ready = false;  // set once the page has read its address
+    const askedLayers = start.length > 5 ? start[5].split(',').filter(Boolean) : null;
+    let layersInHash = !!askedLayers;
+    const states = {};
+    function writeHash() {
+      if (siteHash) {
+        const want = inspected ? '#' + inspected : '';
+        if (!ready || location.hash === want) return;  // keep the asked site until it is read
+        try {
+          if (want) location.replace(want);
+          else history.replaceState(null, '', location.pathname + location.search);
+        } catch (err) { /* a host may refuse: the page works without its address */ }
+        return;
+      }
+      const c = map.getCenter();
+      let hash = '#' + map.getZoom() + '/' + c.lat.toFixed(5) + '/' + c.lng.toFixed(5) + '/' + currentBase;
+      if (inspected || layersInHash) hash += '/' + (inspected || '-');
+      if (layersInHash) {
+        const ids = Object.keys(states);
+        const shown = ids.length ? ids.filter(function (id) { return states[id].visible; }) : askedLayers || [];
+        hash += '/' + shown.join(',');
+      }
+      history.replaceState(null, '', hash);
+    }
+    function setBase(id) {
+      Object.keys(baseLayers).forEach(function (key) { map.removeLayer(baseLayers[key]); });
+      if (baseLayers[id]) baseLayers[id].addTo(map);
+      currentBase = baseLayers[id] ? id : 'none';
+      writeHash();
+    }
+    map.on('moveend', writeHash);
+
+    map.createPane('dcmap-sites').style.zIndex = 450;
+    map.getPane('dcmap-sites').style.pointerEvents = 'none';
+    const renderer = L.canvas({ pane: 'dcmap-sites', padding: 0.3 });
+    map.createPane('dcmap-areas').style.zIndex = 430;  // under the lines and the sites
+    map.getPane('dcmap-areas').style.pointerEvents = 'none';
+    const areaRenderer = L.canvas({ pane: 'dcmap-areas', padding: 0.3 });
+    map.createPane('dcmap-grid').style.zIndex = 420;  // background: under everything drawn
+    map.getPane('dcmap-grid').style.pointerEvents = 'none';
+    const gridRenderer = L.canvas({ pane: 'dcmap-grid', padding: 0.3 });
+    map.createPane('dcmap-gridpts').style.zIndex = 425;
+    map.getPane('dcmap-gridpts').style.pointerEvents = 'none';
+    map.createPane('dcmap-lines').style.zIndex = 440;  // under the sites
+    map.getPane('dcmap-lines').style.pointerEvents = 'none';
+    const lineRenderer = L.canvas({ pane: 'dcmap-lines', padding: 0.3 });
+    map.createPane('dcmap-stubs').style.zIndex = 455;  // over the sites: an end of a connection is one
+    map.getPane('dcmap-stubs').style.pointerEvents = 'none';
+    map.createPane('dcmap-badges').style.zIndex = 460;  // over the sites
+    map.getPane('dcmap-badges').style.pointerEvents = 'none';
+    map.createPane('dcmap-highlight').style.zIndex = 590;
+    map.getPane('dcmap-highlight').style.pointerEvents = 'none';
+    const highlight = L.layerGroup().addTo(map);
+
+    // ---- marks ----------------------------------------------------------------------------
+    function circle(at, options) {
+      return L.circleMarker(at, Object.assign({ pane: 'dcmap-sites', renderer: renderer, interactive: false }, options));
+    }
+    const stubs = [];
+    function showStubs() {
+      stubs.forEach(function (s) {
+        const long = map.latLngToContainerPoint(s.site.line[0]).distanceTo(map.latLngToContainerPoint(s.site.line[1]));
+        s.mark.setOpacity(long < STUB ? 1 : 0);
+      });
+    }
+    map.on('zoomend', showStubs);
+    // An issue mark: a small square with the topic's letter, beside the point it belongs to.
+    function badge(cls) {
+      const node = el('span', 'badge' + (cls.key === 'schedule' ? ' dark' : ''), LETTER[cls.key] || '?');
+      node.style.backgroundColor = cls.colour;
+      return node;
+    }
+    function marks(layer, f, cls) {
+      const site = sites[f.x.id];
+      if (layer.id === AREAS) {
+        if (!site || !site.area) return [];
+        const base = { pane: 'dcmap-areas', renderer: areaRenderer, interactive: false };
+        return [
+          L.polygon(site.area, Object.assign({ color: '#fff', weight: layer.weight + 2.5, opacity: 0.9, fill: false }, base)),
+          L.polygon(site.area, Object.assign({ color: cls.colour, weight: layer.weight, fillColor: cls.colour, fillOpacity: layer.fillOpacity }, base)),
+        ];
+      }
+      if (BADGES[layer.id]) {
+        // Marks of one point sit side by side, up and to the right of it.
+        const place = { layer: layer.id, cls: f.c, dx: 12 + site.badges.length * (BADGE + 2) + BADGE / 2, dy: -(8 + BADGE / 2) };
+        site.badges.push(place);
+        return [L.marker(site.at, {
+          pane: 'dcmap-badges', interactive: false, keyboard: false,
+          icon: L.divIcon({
+            className: 'badge-box', html: badge(cls), iconSize: [BADGE, BADGE],
+            iconAnchor: [BADGE / 2 - place.dx, BADGE / 2 - place.dy],
+          }),
+        })];
+      }
+      if (site.line) {
+        const look = LINE[layer.id] || LINE.grid_unknown;
+        const base = { pane: 'dcmap-lines', renderer: lineRenderer, interactive: false, lineCap: 'round' };
+        // Seen from far a connection of a few kilometres shrinks to a dot: there a piece of
+        // line of a fixed length stands in for it, turned the way the connection runs.
+        const a = map.project(site.line[0], 10), b = map.project(site.line[1], 10);
+        const piece = el('span', 'stub');
+        piece.style.borderTopColor = cls.colour;
+        piece.style.borderTopWidth = Math.round(look.weight) + 'px';
+        piece.style.borderTopStyle = look.dash ? 'dashed' : 'solid';
+        piece.style.transform = 'rotate(' + (Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI).toFixed(1) + 'deg)';
+        const stub = L.marker(site.at, {
+          pane: 'dcmap-stubs', interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'stub-box', html: piece, iconSize: [STUB, STUB], iconAnchor: [STUB / 2, STUB / 2] }),
+        });
+        stubs.push({ site: site, mark: stub });
+        // A part the route leaves open is a thin dashed piece: where the connection is, not its route.
+        const drawnPath = [];
+        site.path.forEach(function (piece) {
+          if (piece.gap) {
+            drawnPath.push(L.polyline(piece.points, Object.assign({ color: '#fff', weight: 4, opacity: 0.9 }, base)));
+            drawnPath.push(L.polyline(piece.points, Object.assign({ color: cls.colour, weight: 1.5, dashArray: '2 5' }, base)));
+          } else {
+            drawnPath.push(L.polyline(piece.points, Object.assign({ color: '#fff', weight: look.weight + 3, opacity: 0.9 }, base)));
+            drawnPath.push(L.polyline(piece.points, Object.assign({ color: cls.colour, weight: look.weight, dashArray: look.dash }, base)));
+          }
+        });
+        return drawnPath.concat([stub]);
+      }
+      if (layer.id === 'issues') {
+        const ring = RING[f.c] || RING.reported;
+        return [
+          circle(site.at, { radius: 13, fill: false, color: '#fff', weight: ring.weight + 2.5, opacity: 0.9 }),
+          circle(site.at, { radius: 13, fill: false, color: RED, weight: ring.weight, dashArray: ring.dash }),
+        ];
+      }
+      if (f.c === 'expansion') {
+        return [
+          circle(site.at, { radius: 9, fill: false, color: '#fff', weight: 5, opacity: 0.9 }),
+          circle(site.at, { radius: 9, fill: false, color: cls.colour, weight: 3 }),
+        ];
+      }
+      const acc = site.x.acc;
+      return [circle(site.at, {
+        radius: 6.5, fillColor: cls.colour, fillOpacity: acc === 'municipality' ? 0.5 : 1,
+        color: acc === 'site' ? '#fff' : '#111', weight: acc === 'site' ? 1.5 : 1.2,
+        dashArray: acc === 'site' ? null : '3 2',
+      })];
+    }
+
+    // ---- background ---------------------------------------------------------------------
+    // A feature without a record is drawn by its geometry and kept for clicks: a point as a
+    // small square (a dot is a data centre), a line, or an outlined area.
+    const background = [];
+    const backKind = {};  // layer id -> 'point', 'line' or 'area', for the legend
+    function backLook(layer, key) {
+      const look = (BACK_LOOK[layer.id] || {})[key] || {};
+      return { weight: look.weight || layer.weight, dash: look.dash || layer.dash || null };
+    }
+    function pointSide(layer) { return Math.round(5 + 2 * layer.weight); }
+    function square(layer, cls) {
+      const node = el('span', 'grid-point');
+      node.style.width = node.style.height = pointSide(layer) + 'px';
+      node.style.backgroundColor = cls.colour;
+      return node;
+    }
+    function backMarks(layer, f, cls) {
+      const g = G[f.g];
+      const look = backLook(layer, f.c);
+      const item = { back: true, layer: layer.id, cls: f.c, name: f.t, rows: f.p, colour: cls.colour };
+      const base = { pane: 'dcmap-grid', renderer: gridRenderer, interactive: false };
+      const out = [];
+      if (g.type === 'Point') {
+        item.kind = 'point';
+        item.at = L.latLng(g.coordinates[1], g.coordinates[0]);
+        item.bounds = L.latLngBounds(item.at, item.at);
+        const side = pointSide(layer);
+        out.push(L.marker(item.at, {
+          pane: 'dcmap-gridpts', interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'grid-point-box', html: square(layer, cls), iconSize: [side, side] }),
+        }));
+      } else if (g.type === 'LineString' || g.type === 'MultiLineString') {
+        item.kind = 'line';
+        item.lines = (g.type === 'LineString' ? [g.coordinates] : g.coordinates).map(function (part) {
+          return part.map(function (c) { return L.latLng(c[1], c[0]); });
+        });
+        item.bounds = L.latLngBounds(item.lines.reduce(function (all, part) { return all.concat(part); }, []));
+        if (layer.halo) out.push(L.polyline(item.lines, Object.assign({ color: '#fff', weight: look.weight + 2, opacity: 0.75 }, base)));
+        out.push(L.polyline(item.lines, Object.assign({ color: cls.colour, weight: look.weight, dashArray: look.dash, lineCap: 'butt' }, base)));
+      } else if (g.type === 'Polygon' || g.type === 'MultiPolygon') {
+        item.kind = 'area';
+        item.area = polygons(g);
+        item.bounds = L.latLngBounds(item.area.reduce(function (all, rings) { return all.concat(rings[0]); }, []));
+        out.push(L.polygon(item.area, Object.assign({
+          color: cls.colour, weight: look.weight, dashArray: look.dash, fillColor: cls.colour, fillOpacity: layer.fillOpacity,
+        }, base)));
+      } else return out;
+      backKind[layer.id] = item.kind;
+      background.push(item);
+      return out;
+    }
+
+    // First layer in the data is drawn on top: add the others first.
+    DATA.layers.slice().reverse().forEach(function (layer) {
+      const classes = {};
+      layer.classes.forEach(function (c) { classes[c.key] = c; });
+      const state = {
+        layer: layer, classes: classes, hidden: {}, groups: {},
+        visible: askedLayers ? askedLayers.indexOf(layer.id) >= 0 && layer.features.length > 0 : layer.visible,
+      };
+      layer.features.forEach(function (f) {
+        const cls = classes[f.c];
+        if (!cls) return;
+        const group = state.groups[f.c] || (state.groups[f.c] = L.layerGroup());
+        (f.x ? marks(layer, f, cls) : backMarks(layer, f, cls)).forEach(function (m) { group.addLayer(m); });
+      });
+      state.sync = function () {
+        Object.keys(state.groups).forEach(function (key) {
+          const show = state.visible && !state.hidden[key];
+          if (show && !map.hasLayer(state.groups[key])) state.groups[key].addTo(map);
+          if (!show && map.hasLayer(state.groups[key])) map.removeLayer(state.groups[key]);
+        });
+      };
+      states[layer.id] = state;
+      state.sync();
+    });
+
+    showStubs();
+
+    function drawn(m) {
+      const state = states[m.layer];
+      return state.visible && !state.hidden[m.cls];
+    }
+    function onMap(site) { return site.memberships.some(drawn); }
+    function statusShown(site) {
+      return site.memberships.some(function (m) { return m.group === STATUS_GROUP && drawn(m); });
+    }
+    function mainMembership(site) {
+      return site.memberships.find(function (m) {
+        return site.line ? m.cls === 'line' : m.group === STATUS_GROUP && m.cls !== 'expansion';
+      });
+    }
+    function statusColour(site) {
+      const main = mainMembership(site);
+      return main ? states[main.layer].classes[main.cls].colour : '#8a8a8a';
+    }
+    // The mark shown beside a name: a dot for a site, a piece of line for a connection.
+    function nameMark(site) {
+      if (!site.line) {
+        const s = el('span', 'mark' + (site.x.acc === 'site' ? '' : ' approx'));
+        s.style.backgroundColor = statusColour(site);
+        return s;
+      }
+      const main = mainMembership(site);
+      return lineMark(main ? main.layer : 'grid_unknown', statusColour(site));
+    }
+    function lineMark(layerId, colour) {
+      const look = LINE[layerId] || LINE.grid_unknown;
+      const s = el('span', 'mark line');
+      s.style.borderTopColor = colour;
+      s.style.borderTopWidth = Math.round(look.weight) + 'px';
+      s.style.borderTopStyle = look.dash ? 'dashed' : 'solid';
+      return s;
+    }
+
+    // ---- panel ----------------------------------------------------------------------------
+    document.getElementById('title').textContent = meta.title;
+    document.getElementById('subtitle').textContent =
+      meta.sites + ' kohdetta · ' + meta.with_issues + ' kohteesta kerrottu ongelmia · ' +
+      (meta.connections ? meta.connections + ' sähköliityntää · ' : '') + 'koottu ' + meta.checked;
+
+    const baseBox = document.getElementById('basemaps');
+    meta.basemaps.concat([{ id: 'none', title: 'Ei taustaa' }]).forEach(function (b, i) {
+      const label = el('label');
+      const input = el('input');
+      input.type = 'radio';
+      input.name = 'basemap';
+      input.value = b.id;
+      input.checked = start[3] ? b.id === start[3] : i === 0;
+      input.addEventListener('change', function () { setBase(b.id); });
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(' ' + b.title));
+      baseBox.appendChild(label);
+    });
+    if (start[3] && (baseLayers[start[3]] || start[3] === 'none')) setBase(start[3]);
+    else if (meta.basemaps.length) setBase(meta.basemaps[0].id);
+    if (!meta.basemaps.length) baseBox.appendChild(el('p', 'layer-note', 'Taustakarttaa ei ole haettu.'));
+    else baseBox.appendChild(el('p', 'layer-note', meta.basemap_note));
+
+    function backSwatch(layerId, cls) {
+      const layer = states[layerId].layer;
+      if (backKind[layerId] === 'point') return square(layer, cls);
+      if (backKind[layerId] === 'line') {
+        const look = backLook(layer, cls.key);
+        const s = el('span', 'mark line');
+        s.style.borderTopColor = cls.colour;
+        s.style.borderTopWidth = Math.max(2, Math.round(look.weight)) + 'px';
+        s.style.borderTopStyle = look.dash ? 'dashed' : 'solid';
+        return s;
+      }
+      const box = el('span', 'swatch');
+      box.style.borderColor = cls.colour;
+      box.style.borderStyle = layer.dash ? 'dashed' : 'solid';
+      box.style.backgroundColor = cls.colour + '26';
+      return box;
+    }
+    function swatch(layerId, cls) {
+      if (backKind[layerId]) return backSwatch(layerId, cls);
+      if (BADGES[layerId]) return badge(cls);
+      if (LINE[layerId]) return lineMark(layerId, cls.colour);
+      if (layerId === AREAS) {
+        const box = el('span', 'swatch');
+        box.style.borderColor = cls.colour;
+        box.style.backgroundColor = cls.colour + '26';
+        return box;
+      }
+      const s = el('span', 'mark');
+      if (layerId === 'issues') {
+        const ring = RING[cls.key] || RING.reported;
+        s.className = 'mark ring';
+        s.style.borderColor = RED;
+        s.style.borderStyle = ring.border;
+        s.style.borderWidth = Math.max(2, Math.round(ring.weight * 0.8)) + 'px';
+      } else if (cls.key === 'expansion') {
+        s.className = 'mark ring';
+        s.style.borderColor = cls.colour;
+      } else {
+        s.style.backgroundColor = cls.colour;
+      }
+      return s;
+    }
+
+    const groupsBox = document.getElementById('groups');
+    DATA.groups.forEach(function (group) {
+      const layers = DATA.layers.filter(function (l) { return l.group === group.id; });
+      if (!layers.length) return;
+      const box = el('div', 'group');
+      box.appendChild(el('h2', null, group.title));
+      box.appendChild(el('p', null, group.note));
+      layers.forEach(function (layer) {
+        const state = states[layer.id];
+        const total = layer.features.length;
+        const row = el('div', 'layer' + (total ? '' : ' empty'));
+        const head = el('div', 'layer-head');
+        const input = el('input');
+        input.type = 'checkbox';
+        input.id = 'layer-' + layer.id;
+        input.checked = state.visible;
+        input.disabled = !total;
+        const label = el('label', null, layer.title);
+        label.htmlFor = input.id;
+        head.appendChild(input);
+        if (layer.classes.length === 1) head.appendChild(swatch(layer.id, layer.classes[0]));
+        head.appendChild(label);
+        head.appendChild(el('span', 'count', total + ' kpl'));
+        row.appendChild(head);
+        const legend = el('ul', 'legend');
+        if (layer.classes.length > 1) {
+          layer.classes.forEach(function (cls) {
+            const item = el('li');
+            item.title = 'Näytä tai piilota tämä luokka';
+            item.appendChild(swatch(layer.id, cls));
+            item.appendChild(el('span', 'name', cls.label));
+            item.appendChild(el('span', 'count', cls.n + ' kpl'));
+            if (!cls.n) item.classList.add('off');
+            item.addEventListener('click', function () {
+              state.hidden[cls.key] = !state.hidden[cls.key];
+              item.classList.toggle('off', !!state.hidden[cls.key] || !cls.n);
+              state.sync();
+              refreshList();
+            });
+            legend.appendChild(item);
+          });
+        }
+        const note = el('p', 'layer-note', layer.note);
+        function show() {
+          legend.hidden = !state.visible || layer.classes.length === 1;
+          note.hidden = !state.visible || !layer.note;
+        }
+        input.addEventListener('change', function () {
+          state.visible = input.checked;
+          state.sync();
+          show();
+          refreshList();
+          layersInHash = true;
+          writeHash();
+        });
+        show();
+        row.appendChild(legend);
+        row.appendChild(note);
+        box.appendChild(row);
+      });
+      groupsBox.appendChild(box);
+    });
+
+    const marksList = document.getElementById('marks-list');
+    [
+      ['', 'Kohde: sijainti noin 300 metrin tarkkuudella'],
+      ['approx', 'Alue tai kaupunginosa: noin 3 kilometrin tarkkuudella'],
+      ['approx faint', 'Vain kunta tiedossa: piste kunnan keskustassa'],
+    ].forEach(function (item) {
+      const li = el('li');
+      const s = el('span', 'mark ' + item[0]);
+      s.style.backgroundColor = '#257de0';
+      li.appendChild(s);
+      li.appendChild(el('span', null, item[1]));
+      marksList.appendChild(li);
+    });
+    if (connections.length) {
+      const li = el('li');
+      li.appendChild(lineMark('grid_p100', '#6a4ce2'));
+      li.appendChild(el('span', null, 'Sähköliityntä: suora viiva päiden välillä, ei johdon reitti, ellei yhteyden tiedoissa kerrota reitin lähdettä; ohut katkoviiva on reitin puuttuva osa'));
+      marksList.appendChild(li);
+    }
+
+    // ---- list -----------------------------------------------------------------------------
+    const listBox = document.getElementById('list');
+    const search = document.getElementById('search');
+    const onlyIssues = document.getElementById('only-issues');
+    const listCount = document.getElementById('list-count');
+    ordered.forEach(function (site) {
+      const li = el('li', site.x.level ? 'has-issue' : '');
+      li.tabIndex = 0;
+      const s = el('span', 'mark' + (site.x.acc === 'site' ? '' : ' approx'));
+      s.style.backgroundColor = statusColour(site);
+      li.appendChild(s);
+      li.appendChild(el('span', 'name', site.name));
+      li.appendChild(el('span', 'where', site.x.municipality));
+      li.title = site.x.level ? 'Kohteesta on kerrottu ongelmia' : '';
+      li.addEventListener('click', function () { focus(site); });
+      li.addEventListener('keydown', function (event) { if (event.key === 'Enter') focus(site); });
+      site.li = li;
+      listBox.appendChild(li);
+    });
+    function refreshList() {
+      const q = search.value.trim().toLowerCase();
+      let n = 0;
+      ordered.forEach(function (site) {
+        const text = (site.name + ' ' + site.x.operator + ' ' + site.x.municipality).toLowerCase();
+        const show = statusShown(site) && (!onlyIssues.checked || !!site.x.level) && (!q || text.indexOf(q) >= 0);
+        site.li.hidden = !show;
+        if (show) n++;
+      });
+      listCount.textContent = n + ' / ' + ordered.length + ' kohdetta näkyvillä tasoilla';
+    }
+    search.addEventListener('input', refreshList);
+    onlyIssues.addEventListener('change', refreshList);
+    refreshList();
+
+    const notCovered = document.getElementById('not-covered');
+    meta.not_covered.forEach(function (text) { notCovered.appendChild(el('li', null, text)); });
+    const sources = document.getElementById('sources');
+    sources.appendChild(el('li', null,
+      'Datakeskusten luettelo: ' + meta.sites + ' kohdetta, koottu ' + meta.checked +
+      '. Jokaisen kohteen ja ongelman lähteet näkyvät sen tiedoissa; uusin lähde ' + meta.newest_source + '.'));
+    if (meta.connections) {
+      sources.appendChild(el('li', null,
+        'Sähköliityntöjen luettelo: ' + meta.connections + ' yhteyttä, koottu ' + meta.connections_checked +
+        ' viranomaisten päätöksistä, hankkeiden sivuilta ja uutisista. Lähteet näkyvät yhteyden tiedoissa.'));
+    }
+    meta.sources.forEach(function (s) {
+      sources.appendChild(el('li', null, s.attribution + '. Haettu ' + s.fetched + '. Lisenssi: ' + s.licence + '.'));
+    });
+    document.getElementById('version').textContent = 'data-center-map ' + meta.version;
+
+    // ---- card -----------------------------------------------------------------------------
+    const info = document.getElementById('info');
+    const infoBody = document.getElementById('info-body');
+    const infoTitle = document.getElementById('info-title');
+    const hint = document.getElementById('hint');
+
+    function sourceList(list) {
+      const ul = el('ul', 'sources');
+      list.forEach(function (s) {
+        const li = el('li');
+        li.appendChild(link(s.url, s.title));
+        const about = [s.publisher, s.date].filter(Boolean).join(', ');
+        if (about) li.appendChild(document.createTextNode(' – ' + about));
+        ul.appendChild(li);
+      });
+      return ul;
+    }
+
+    // Names of other records as buttons that open them: a connection's sites, a site's connections.
+    function linked(title, list) {
+      const box = el('div');
+      box.appendChild(el('h3', null, title));
+      const ul = el('ul', 'linked');
+      list.forEach(function (other) {
+        const li = el('li');
+        const button = el('button', null, other.name);
+        button.type = 'button';
+        button.addEventListener('click', function () { focus(other); });
+        li.appendChild(nameMark(other));
+        li.appendChild(button);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+      return box;
+    }
+
+    function card(site) {
+      const box = el('div', 'card');
+      const status = site.rows.find(function (r) { return r[0] === 'Tila'; });
+      const line = el('div', 'status-line');
+      line.appendChild(nameMark(site));
+      line.appendChild(el('span', null, (site.line ? 'Sähköliityntä · ' : '') + (status ? status[1] : '')));
+      box.appendChild(line);
+      box.appendChild(el('div', 'card-title', site.name));
+      box.appendChild(el('p', 'summary', site.x.summary));
+      const table = el('table');
+      site.rows.forEach(function (pair) {
+        if (pair[0] === 'Tila') return;
+        const tr = el('tr');
+        tr.appendChild(el('th', null, pair[0]));
+        tr.appendChild(el('td', null, pair[1]));
+        table.appendChild(tr);
+      });
+      (site.areaRows || []).forEach(function (pair) {
+        const tr = el('tr');
+        tr.appendChild(el('th', null, pair[0]));
+        tr.appendChild(el('td', null, pair[1]));
+        table.appendChild(tr);
+      });
+      box.appendChild(table);
+      if (site.x.location_note) box.appendChild(el('p', 'cite', 'Sijainti: ' + site.x.location_note));
+      if (site.line) {
+        if (site.x.acc !== 'site') box.appendChild(el('p', 'cite', 'Ainakin toinen pää on sijoitettu vain alueen tarkkuudella.'));
+        const fed = site.x.sites.map(function (id) { return sites[id]; }).filter(Boolean);
+        if (fed.length) box.appendChild(linked('Datakeskukset, joihin yhteys lähteiden mukaan liittyy', fed));
+      } else {
+        if (site.x.acc !== 'site') {
+          box.appendChild(el('p', 'cite', site.x.acc === 'area'
+            ? 'Piste on alueen tarkkuudella: lähikuva ei välttämättä näytä itse tonttia.'
+            : 'Piste on kunnan keskustassa: kohteen paikka ei ole tiedossa.'));
+        }
+        const feeding = connections.filter(function (c) { return c.x.sites.indexOf(site.id) >= 0; });
+        if (feeding.length) box.appendChild(linked('Sähköliitynnät', feeding));
+      }
+
+      if (site.x.issues.length) {
+        box.appendChild(el('h3', null, 'Kerrotut ongelmat (' + site.x.issues.length + ')'));
+        site.x.issues.forEach(function (issue) {
+          const block = el('div', 'issue');
+          block.appendChild(el('p', 'issue-head',
+            (ICON[issue.standing_code] || '') + ' ' + issue.standing + ' · ' + issue.type +
+            (issue.date ? ' · ' + issue.date : '')));
+          block.appendChild(el('p', 'issue-title', issue.title));
+          block.appendChild(el('p', null, issue.summary));
+          block.appendChild(sourceList(issue.sources));
+          box.appendChild(block);
+        });
+      }
+      // Assessment (YVA) procedures and decisions: that one exists and how far its page says it
+      // is, or what was decided. Nothing here speaks of the content of an assessment.
+      if (site.x.assessments && site.x.assessments.length) {
+        box.appendChild(el('h3', null, 'Ympäristövaikutusten arviointi (' + site.x.assessments.length + ')'));
+        site.x.assessments.forEach(function (one) {
+          const block = el('div', 'issue assessment');
+          block.appendChild(el('p', 'issue-head', one.type + ' · ' + one.state + (one.when ? ' · ' + one.when : '')));
+          block.appendChild(el('p', 'issue-title', one.title));
+          if (one.note) block.appendChild(el('p', null, one.note));
+          block.appendChild(el('p', null, 'Liitetty tähän: ' + one.basis));
+          block.appendChild(el('p', 'cite',
+            one.authority + (one.reference ? ', ' + one.reference : '') +
+            (one.developer ? ' · hankkeesta vastaa ' + one.developer : '') + ' · tarkistettu ' + one.checked));
+          block.appendChild(sourceList(one.sources));
+          box.appendChild(block);
+        });
+      }
+      // Permits for the line: what an authority decided or what is applied for, with its document.
+      if (site.x.permits && site.x.permits.length) {
+        box.appendChild(el('h3', null, 'Lunastus- ja tutkimusluvat (' + site.x.permits.length + ')'));
+        site.x.permits.forEach(function (permit) {
+          const block = el('div', 'issue permit');
+          block.appendChild(el('p', 'issue-head',
+            permit.type + ' · ' + permit.standing + (permit.date ? ' · ' + permit.date : '')));
+          block.appendChild(el('p', 'issue-title', permit.title));
+          block.appendChild(el('p', null, permit.summary));
+          block.appendChild(el('p', 'cite',
+            permit.authority + (permit.reference ? ', ' + permit.reference : '') + ' · hakija ' + permit.applicant +
+            ' · tarkistettu ' + permit.checked));
+          block.appendChild(sourceList(permit.sources));
+          box.appendChild(block);
+        });
+      }
+      if (site.x.near_grid) {
+        // A distance from the site's point, computed from the saved copy of Fingrid's map.
+        const near = site.x.near_grid;
+        box.appendChild(el('h3', null, 'Lähin kantaverkon asema'));
+        box.appendChild(el('p', null, 'Lähin Fingridin sähköasema: ' + near.station +
+          (near.code ? ' (' + near.code + ')' : '') + ', ' + near.distance + ' linnuntietä.'));
+        if (near.capacity) {
+          box.appendChild(el('p', null, 'Lähin asema, jolle Fingrid antaa arvion vapaasta kulutuksen ' +
+            'liityntäkapasiteetista: ' + near.capacity.station + ', ' + near.capacity.distance + '. ' +
+            near.capacity.years.map(function (year) { return year[0] + ': ' + year[1]; }).join(', ') + '.'));
+        }
+        box.appendChild(el('p', 'cite', 'Etäisyys on laskettu kohteen pisteestä' +
+          (near.approx ? ', joka on sijoitettu vain alueen tarkkuudella' : '') +
+          '. Se ei kerro, mihin kohde on liitetty tai liittyykö se kantaverkkoon lainkaan; ' +
+          'kapasiteettiluku on Fingridin suuntaa antava arvio eikä koske mitään yksittäistä hanketta. ' +
+          'Lähde: ' + near.source + '.'));
+      }
+      box.appendChild(el('h3', null, 'Lähteet'));
+      box.appendChild(sourceList(site.x.sources));
+
+      // A link out, nothing more: the page loads nothing from the service.
+      if (!site.line) {
+        const out = el('p', 'out');
+        const lat = site.at.lat.toFixed(5), lon = site.at.lng.toFixed(5);
+        out.appendChild(link('https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=16/' + lat + '/' + lon,
+          'Avaa kohta OpenStreetMapissa'));
+        out.appendChild(document.createTextNode(
+          ' (' + lat + ', ' + lon + '). Kun napsautat linkkiä, palvelu saa tämän kohdan sijainnin.'));
+        box.appendChild(out);
+      }
+      box.appendChild(el('p', 'cite', 'Koottu ' + site.x.checked + ': ' + site.x.checked_by + '.'));
+
+      box.addEventListener('mouseenter', function () { mark([site]); });
+      return box;
+    }
+
+    // The card of a background feature: its layer, its title and the rows the source gives.
+    function backCard(item) {
+      const state = states[item.layer];
+      const cls = state.classes[item.cls];
+      const box = el('div', 'card');
+      const line = el('div', 'status-line');
+      line.appendChild(backSwatch(item.layer, cls));
+      line.appendChild(el('span', null, state.layer.title + (state.layer.classes.length > 1 ? ' · ' + cls.label : '')));
+      box.appendChild(line);
+      box.appendChild(el('div', 'card-title', item.name));
+      const table = el('table');
+      item.rows.forEach(function (pair) {
+        const tr = el('tr');
+        tr.appendChild(el('th', null, pair[0]));
+        const td = el('td');
+        td.appendChild(/^https:\/\//.test(pair[1]) ? link(pair[1], pair[1]) : document.createTextNode(pair[1]));
+        tr.appendChild(td);
+        table.appendChild(tr);
+      });
+      box.appendChild(table);
+      return box;
+    }
+
+    function mark(list) {
+      highlight.clearLayers();
+      list.forEach(function (site) {
+        if (site.back) {
+          const over = { pane: 'dcmap-highlight', interactive: false };
+          if (site.kind === 'point') {
+            highlight.addLayer(L.circleMarker(site.at, Object.assign({ radius: 12, fill: false, color: '#fff', weight: 5 }, over)));
+            highlight.addLayer(L.circleMarker(site.at, Object.assign({ radius: 12, fill: false, color: '#111', weight: 2 }, over)));
+          } else if (site.kind === 'line') {
+            highlight.addLayer(L.polyline(site.lines, Object.assign({ color: '#fff', weight: 9, opacity: 0.9 }, over)));
+            highlight.addLayer(L.polyline(site.lines, Object.assign({ color: '#111', weight: 5 }, over)));
+            highlight.addLayer(L.polyline(site.lines, Object.assign({ color: '#ffd400', weight: 2 }, over)));
+          } else {
+            highlight.addLayer(L.polygon(site.area, Object.assign({ color: '#fff', weight: 6, fill: false, opacity: 0.9 }, over)));
+            highlight.addLayer(L.polygon(site.area, Object.assign({ color: '#111', weight: 2.5, fill: false }, over)));
+          }
+          return;
+        }
+        if (site.line) {
+          // The route stands out as the line does; a part it leaves open stays a thin dashed piece.
+          const part = function (gap) {
+            return site.path.filter(function (piece) { return piece.gap === gap; }).map(function (piece) { return piece.points; });
+          };
+          highlight.addLayer(L.polyline(part(false), { pane: 'dcmap-highlight', interactive: false, color: '#fff', weight: 13, opacity: 0.9 }));
+          highlight.addLayer(L.polyline(part(false), { pane: 'dcmap-highlight', interactive: false, color: '#111', weight: 9 }));
+          highlight.addLayer(L.polyline(part(false), { pane: 'dcmap-highlight', interactive: false, color: statusColour(site), weight: 5 }));
+          highlight.addLayer(L.polyline(part(true), { pane: 'dcmap-highlight', interactive: false, color: '#fff', weight: 7, opacity: 0.9 }));
+          highlight.addLayer(L.polyline(part(true), { pane: 'dcmap-highlight', interactive: false, color: '#111', weight: 3, dashArray: '2 7' }));
+          return;
+        }
+        highlight.addLayer(L.circleMarker(site.at, { pane: 'dcmap-highlight', interactive: false, radius: 17, fill: false, color: '#fff', weight: 5 }));
+        highlight.addLayer(L.circleMarker(site.at, { pane: 'dcmap-highlight', interactive: false, radius: 17, fill: false, color: '#111', weight: 2 }));
+      });
+    }
+
+    function showSites(list) {
+      hint.hidden = true;
+      infoBody.textContent = '';
+      infoTitle.textContent = list.length === 1 ? list[0].name : list.length + ' kohdetta tässä';
+      list.forEach(function (site) { infoBody.appendChild(site.back ? backCard(site) : card(site)); });
+      mark(list);
+      info.hidden = false;
+      inspected = list.length === 1 && !list[0].back ? list[0].id : null;
+      writeHash();
+    }
+
+    function focus(site) {
+      const most = meta.max_focus_zoom || MAX_ZOOM;
+      if (site.line) {
+        const all = site.path.reduce(function (list, piece) { return list.concat(piece.points); }, site.line.slice());
+        // A route is worth a closer look than a straight line between two ends.
+        map.fitBounds(L.latLngBounds(all).pad(site.x.route ? 0.15 : 0.6), { maxZoom: Math.min(site.x.route ? 14 : 12, most) });
+      }
+      else if (site.area && states[AREAS] && states[AREAS].visible) {
+        const corners = site.area.reduce(function (list, rings) { return list.concat(rings[0]); }, [site.at]);
+        map.fitBounds(L.latLngBounds(corners).pad(0.3), { maxZoom: Math.min(16, most) });
+      }
+      else map.setView(site.at, Math.min(ZOOM_FOR[site.x.acc] || 12, most));
+      showSites([site]);
+    }
+
+    function closeCard() {
+      info.hidden = true;
+      highlight.clearLayers();
+      inspected = null;
+      writeHash();
+    }
+    document.getElementById('info-close').addEventListener('click', closeCard);
+
+    // How far a click is from what is drawn of a record, in pixels: its dot or its line, and
+    // its issue marks. A line and a mark are thin targets, so they count as nearer than they are.
+    function reach(site, at) {
+      const here = map.latLngToContainerPoint(site.at);
+      let d = Infinity;
+      const shape = site.memberships.some(function (m) { return !BADGES[m.layer] && m.layer !== AREAS && drawn(m); });
+      if (shape && site.line) {
+        site.path.forEach(function (piece) {
+          const px = piece.points.map(function (p) { return map.latLngToContainerPoint(p); });
+          for (let i = 1; i < px.length; i += 1) d = Math.min(d, L.LineUtil.pointToSegmentDistance(at, px[i - 1], px[i]) + 6);
+        });
+      } else if (shape) d = here.distanceTo(at);
+      site.badges.forEach(function (b) {
+        if (drawn(b)) d = Math.min(d, here.add([b.dx, b.dy]).distanceTo(at) + 3);
+      });
+      // A click inside a drawn area finds its site, after anything the click is right on.
+      if (site.area && site.memberships.some(function (m) { return m.layer === AREAS && drawn(m); })) {
+        const where = map.containerPointToLatLng(at);
+        if (site.area.some(function (rings) { return inside(where, rings[0]); })) d = Math.min(d, 12);
+      }
+      return d;
+    }
+
+    // The background features drawn under a point: points and lines within a few pixels,
+    // nearest first, then the areas the point is inside. They come after the sites.
+    const BACK_MOST = 8;
+    function backHits(at) {
+      const where = map.containerPointToLatLng(at);
+      const box = L.latLngBounds(map.containerPointToLatLng(at.subtract([9, 9])), map.containerPointToLatLng(at.add([9, 9])));
+      const near = [], around = [];
+      background.forEach(function (item) {
+        if (!drawn(item) || !item.bounds.intersects(box)) return;
+        if (item.kind === 'point') {
+          const d = map.latLngToContainerPoint(item.at).distanceTo(at);
+          if (d <= 9) near.push({ item: item, d: d });
+        } else if (item.kind === 'line') {
+          let d = Infinity;
+          item.lines.forEach(function (part) {
+            const px = part.map(function (p) { return map.latLngToContainerPoint(p); });
+            for (let i = 1; i < px.length; i += 1) d = Math.min(d, L.LineUtil.pointToSegmentDistance(at, px[i - 1], px[i]));
+          });
+          if (d <= 6) near.push({ item: item, d: d });
+        } else if (item.area.some(function (rings) { return inside(where, rings[0]); })) around.push(item);
+      });
+      near.sort(function (a, b) { return a.d - b.d; });
+      // A line is stored in sections: two pieces of one section under a click are one card.
+      const seen = {};
+      return near.map(function (hit) { return hit.item; }).concat(around).filter(function (item) {
+        const key = item.layer + '|' + item.name + '|' + JSON.stringify(item.rows);
+        if (seen[key]) return false;
+        seen[key] = true;
+        return true;
+      }).slice(0, BACK_MOST);
+    }
+
+    // Click: every site and connection drawn within reach of the point, nearest first.
+    map.on('click', function (event) {
+      const at = map.latLngToContainerPoint(event.latlng);
+      const found = everything
+        .filter(onMap)
+        .map(function (site) { return { site: site, d: reach(site, at) }; })
+        .filter(function (hit) { return hit.d <= 15; })
+        .sort(function (a, b) { return a.d - b.d; })
+        .map(function (hit) { return hit.site; });
+      const all = found.concat(backHits(at));
+      if (all.length) showSites(all);
+    });
+    if (siteHash) {
+      const fromHash = function () {
+        const id = location.hash.replace(/^#/, '');
+        if (sites[id] && id !== inspected) focus(sites[id]);
+        else if (!id && inspected) closeCard();  // the address was cleared: so is the card
+      };
+      window.addEventListener('hashchange', fromHash);
+      ready = true;
+      fromHash();
+    } else if (start[4] && sites[start[4]]) showSites([sites[start[4]]]);
+  }
+
+  // The data: inline in the local page; in a hosted copy, fetched beside the page by the
+  // loader in its template (window.dcmapData, a promise of the same object).
+  const inline = document.getElementById('dcmap-data');
+  if (inline) run(JSON.parse(inline.textContent));
+  else if (window.dcmapData) {
+    window.dcmapData.then(run).catch(function (err) {
+      const box = document.getElementById('loading');
+      box.hidden = false;
+      box.textContent = 'Kartan avaus epäonnistui (' + err.message + '). Lataa sivu uudelleen.';
+    });
+  }
+})();
+</script>
+</body>
+</html>
