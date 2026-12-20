@@ -350,8 +350,12 @@ window.dcmapData = (async function () {
           if (f.x.kind === 'connection') {
             const points = function (list) { return list.map(function (p) { return L.latLng(p[0], p[1]); }); };
             site.line = points(f.x.line);
+            // With named alternatives each is drawn, and its line knows which one it is; a
+            // straight piece to an end is not a route and names none.
             site.path = f.x.route
-              ? [{ points: points(f.x.route.known), gap: false }].concat(f.x.route.gaps.map(function (g) { return { points: points(g), gap: true }; }))
+              ? (f.x.route.alternatives || [f.x.route]).reduce(function (list, r) {
+                return list.concat([{ points: points(r.known), gap: false, alt: r.name ? r : null }], r.gaps.map(function (g) { return { points: points(g), gap: true }; }));
+              }, [])
               : [{ points: site.line, gap: false }];
             site.at = f.x.at ? L.latLng(f.x.at[0], f.x.at[1])
               : L.latLng((site.line[0].lat + site.line[1].lat) / 2, (site.line[0].lng + site.line[1].lng) / 2);
@@ -383,6 +387,11 @@ window.dcmapData = (async function () {
     if (hasView) map.setView([Number(start[1]), Number(start[2])], Number(start[0]));
     else map.fitBounds(finland);
     map.attributionControl.setPrefix(false);
+    // A line that follows OpenStreetMap's power lines carries OSM's data: its licence (ODbL)
+    // asks for the credit on the map. A fixed text, never one from the data.
+    if (meta.sources.some(function (s) { return s.source === 'osm'; })) {
+      map.attributionControl.addAttribution('yhteyksien viivoja © <a href="https://www.openstreetmap.org/copyright">OpenStreetMapin tekijät</a>');
+    }
     L.control.scale({ imperial: false }).addTo(map);
 
     const baseLayers = {};
@@ -916,11 +925,14 @@ window.dcmapData = (async function () {
         table.appendChild(tr);
       });
       box.appendChild(table);
+      if (site.hit) box.appendChild(el('p', 'cite', site.hit.this));
       if (site.x.location_note) box.appendChild(el('p', 'cite', 'Sijainti: ' + site.x.location_note));
       if (site.line) {
         if (site.x.acc !== 'site') box.appendChild(el('p', 'cite', 'Ainakin toinen pää on sijoitettu vain alueen tarkkuudella.'));
         const fed = site.x.sites.map(function (id) { return sites[id]; }).filter(Boolean);
         if (fed.length) box.appendChild(linked('Datakeskukset, joihin yhteys lähteiden mukaan liittyy', fed));
+        const tied = site.x.owner_sites.map(function (id) { return sites[id]; }).filter(Boolean);
+        if (tied.length) box.appendChild(linked('Datakeskukset, joihin omistaja on liittänyt yhteyden (ei lähteiden mukaan)', tied));
       } else {
         if (site.x.acc !== 'site') {
           box.appendChild(el('p', 'cite', site.x.acc === 'area'
@@ -929,6 +941,8 @@ window.dcmapData = (async function () {
         }
         const feeding = connections.filter(function (c) { return c.x.sites.indexOf(site.id) >= 0; });
         if (feeding.length) box.appendChild(linked('Sähköliitynnät', feeding));
+        const tiedTo = connections.filter(function (c) { return c.x.owner_sites.indexOf(site.id) >= 0; });
+        if (tiedTo.length) box.appendChild(linked('Sähköliitynnät, jotka omistaja on liittänyt kohteeseen (ei lähteiden mukaan)', tiedTo));
       }
 
       if (site.x.issues.length) {
@@ -1083,6 +1097,7 @@ window.dcmapData = (async function () {
     }
 
     function focus(site) {
+      site.hit = null;  // opened from the list or the address, not by a click on a line
       const most = meta.max_focus_zoom || MAX_ZOOM;
       if (site.line) {
         const all = site.path.reduce(function (list, piece) { return list.concat(piece.points); }, site.line.slice());
@@ -1111,14 +1126,29 @@ window.dcmapData = (async function () {
       const here = map.latLngToContainerPoint(site.at);
       let d = Infinity;
       const shape = site.memberships.some(function (m) { return !BADGES[m.layer] && m.layer !== AREAS && drawn(m); });
+      site.hit = null;
       if (shape && site.line) {
+        const near = new Map();  // the nearest distance to each named alternative
+        let plain = Infinity;  // and to the straight pieces that belong to no alternative
         site.path.forEach(function (piece) {
           const px = piece.points.map(function (p) { return map.latLngToContainerPoint(p); });
-          for (let i = 1; i < px.length; i += 1) d = Math.min(d, L.LineUtil.pointToSegmentDistance(at, px[i - 1], px[i]) + 6);
+          let e = Infinity;
+          for (let i = 1; i < px.length; i += 1) e = Math.min(e, L.LineUtil.pointToSegmentDistance(at, px[i - 1], px[i]));
+          d = Math.min(d, e + 6);
+          if (piece.alt) near.set(piece.alt, Math.min(near.has(piece.alt) ? near.get(piece.alt) : Infinity, e));
+          else plain = Math.min(plain, e);
         });
+        // The card says which alternative a click is on only where one line is clearly the
+        // nearest: where they run together it names none, and the card lists them all.
+        const order = Array.from(near.entries()).sort(function (a, b) { return a[1] - b[1]; });
+        if (order.length > 1 && order[0][1] <= 9 && order[1][1] - order[0][1] > 3 && plain > 9) site.hit = order[0][0];
       } else if (shape) d = here.distanceTo(at);
       site.badges.forEach(function (b) {
-        if (drawn(b)) d = Math.min(d, here.add([b.dx, b.dy]).distanceTo(at) + 3);
+        if (!drawn(b)) return;
+        const reach = here.add([b.dx, b.dy]).distanceTo(at);
+        d = Math.min(d, reach + 3);
+        // A click on a mark is about the connection, not about the alternative the mark sits on.
+        if (reach <= 12) site.hit = null;
       });
       // A click inside a drawn area finds its site, after anything the click is right on.
       if (site.area && site.memberships.some(function (m) { return m.layer === AREAS && drawn(m); })) {
